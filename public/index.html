@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>POPULARITY | AI Assistant</title>
+<link rel="icon" type="image/png" href="/logo.png">
 
 <!-- MathJax: render mathematical equations -->
 <script>
@@ -20,72 +21,6 @@ window.MathJax = {
         ]
     }
 };
-
-// AI IMAGE GENERATION
-async function generateImage() {
-    const promptInput = document.getElementById("imagePrompt");
-    const button = document.getElementById("generateImageButton");
-    const status = document.getElementById("imageGenerationStatus");
-    const container = document.getElementById("generatedImageContainer");
-    const generatedImage = document.getElementById("generatedImage");
-    const downloadLink = document.getElementById("downloadGeneratedImage");
-
-    const prompt = promptInput.value.trim();
-
-    if (!prompt) {
-        status.textContent = "Please describe the image you want to generate.";
-        promptInput.focus();
-        return;
-    }
-
-    if (prompt.length > 2048) {
-        status.textContent = "Your description is too long. Maximum 2048 characters.";
-        return;
-    }
-
-    button.disabled = true;
-    button.textContent = "Generating... Please wait";
-    status.textContent = "✨ POPULARITY is creating your image. This may take a little while.";
-    container.style.display = "none";
-
-    try {
-        const response = await fetch("/api/generate-image", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ prompt: prompt })
-        });
-
-        let data;
-        try {
-            data = await response.json();
-        } catch {
-            throw new Error("The server returned an invalid response. Please try again.");
-        }
-
-        if (!response.ok) {
-            throw new Error(data.error || data.details || "Image generation failed.");
-        }
-
-        if (!data.image || typeof data.image !== "string") {
-            throw new Error("The server did not return an image.");
-        }
-
-        generatedImage.src = data.image;
-        downloadLink.href = data.image;
-        container.style.display = "block";
-        status.textContent = "Your image is ready! 🎉";
-
-    } catch (error) {
-        console.error("Image generation error:", error);
-        status.textContent = "Error: " + error.message;
-    } finally {
-        button.disabled = false;
-        button.textContent = "Generate Image ✨";
-    }
-}
-
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
 
@@ -113,10 +48,22 @@ header {
 }
 
 .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
     font-size: 22px;
     font-weight: bold;
-    color: #a78bfa;
+    color: #c0c0c0;
     letter-spacing: 2px;
+}
+
+.logo img {
+    display: block;
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    flex: 0 0 auto;
 }
 
 .status {
@@ -315,6 +262,17 @@ footer {
         padding: 20px;
     }
 
+    .logo {
+        font-size: 17px;
+        letter-spacing: 1px;
+        gap: 7px;
+    }
+
+    .logo img {
+        width: 36px;
+        height: 36px;
+    }
+
     .controls {
         justify-content: center;
     }
@@ -325,85 +283,16 @@ footer {
         order: 3;
     }
 }
-
-/* AI IMAGE GENERATOR */
-.image-generator {
-    margin-top: 28px;
-    padding: 22px;
-    background: #121c2e;
-    border: 1px solid #334155;
-    border-radius: 15px;
-    text-align: left;
-}
-.image-generator h2 {
-    color: #c4b5fd;
-    font-size: 22px;
-    margin-bottom: 8px;
-}
-.image-generator p {
-    color: #94a3b8;
-    line-height: 1.6;
-    margin-bottom: 14px;
-    font-size: 14px;
-}
-.image-generator textarea {
-    display: block;
-    min-height: 105px;
-    height: 105px;
-    padding: 12px;
-    border: 1px solid #475569;
-    border-radius: 9px;
-    background: #080d19;
-    margin-bottom: 12px;
-}
-#generateImageButton {
-    width: 100%;
-    background: #7c3aed;
-}
-#generateImageButton:hover {
-    background: #6d28d9;
-}
-#imageGenerationStatus {
-    margin: 12px 0 0;
-    min-height: 20px;
-    overflow-wrap: anywhere;
-}
-#generatedImageContainer {
-    display: none;
-    margin-top: 18px;
-}
-#generatedImage {
-    display: block;
-    width: 100%;
-    max-width: 600px;
-    max-height: 650px;
-    object-fit: contain;
-    border-radius: 12px;
-    border: 1px solid #475569;
-    margin: 0 auto 12px;
-    background: #080d19;
-}
-#downloadGeneratedImage {
-    display: inline-block;
-    color: white;
-    background: #26344d;
-    border: 1px solid #475569;
-    padding: 11px 16px;
-    border-radius: 9px;
-    text-decoration: none;
-    font-weight: bold;
-}
-#downloadGeneratedImage:hover {
-    background: #334155;
-}
-
 </style>
 </head>
 
 <body>
 
 <header>
-    <div class="logo">✦ POPULARITY</div>
+    <div class="logo">
+        <img src="/logo.png" alt="POPULARITY logo">
+        <span>POPULARITY</span>
+    </div>
     <div class="status">● Ready</div>
 </header>
 
@@ -475,32 +364,6 @@ footer {
     </div>
 
     <div id="result"></div>
-
-    <!-- AI IMAGE GENERATOR -->
-    <section class="image-generator">
-        <h2>🎨 AI Image Generator</h2>
-        <p>Describe the image you want POPULARITY to create.</p>
-
-        <textarea
-            id="imagePrompt"
-            maxlength="2048"
-            placeholder="Example: A futuristic city at sunset, flying cars, Himalayan mountains, cinematic lighting..."
-        ></textarea>
-
-        <button type="button" id="generateImageButton" onclick="generateImage()">
-            Generate Image ✨
-        </button>
-
-        <p id="imageGenerationStatus" role="status" aria-live="polite"></p>
-
-        <div id="generatedImageContainer">
-            <img id="generatedImage" alt="AI-generated image">
-            <a id="downloadGeneratedImage" download="popularity-ai-image.jpg">
-                Download Image ↓
-            </a>
-        </div>
-    </section>
-
 
 </main>
 
