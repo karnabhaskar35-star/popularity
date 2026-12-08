@@ -1,0 +1,369 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POPULARITY | AI Assistant</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #080d19;
+    color: white;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+}
+
+header {
+    height: 75px;
+    padding: 20px 7%;
+    border-bottom: 1px solid #243047;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.logo {
+    font-size: 22px;
+    font-weight: bold;
+    color: #a78bfa;
+    letter-spacing: 2px;
+}
+
+.status {
+    color: #4ade80;
+    font-size: 13px;
+}
+
+main {
+    width: 90%;
+    max-width: 850px;
+    margin: 100px auto 30px;
+    text-align: center;
+}
+
+.icon {
+    font-size: 55px;
+    color: #a78bfa;
+    margin-bottom: 20px;
+}
+
+h1 {
+    font-size: 48px;
+    margin-bottom: 18px;
+}
+
+h1 span {
+    color: #a78bfa;
+}
+
+.description {
+    color: #94a3b8;
+    line-height: 1.8;
+    margin-bottom: 40px;
+}
+
+.input-box {
+    background: #121c2e;
+    border: 1px solid #334155;
+    padding: 18px;
+    border-radius: 15px;
+}
+
+textarea {
+    width: 100%;
+    height: 110px;
+    background: transparent;
+    color: white;
+    border: none;
+    outline: none;
+    resize: vertical;
+    font-size: 15px;
+}
+
+textarea::placeholder {
+    color: #94a3b8;
+}
+
+.controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.controls small {
+    color: #94a3b8;
+}
+
+button, .upload-button {
+    background: #7c3aed;
+    border: none;
+    color: white;
+    padding: 13px 22px;
+    border-radius: 9px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+button:hover, .upload-button:hover {
+    background: #6d28d9;
+}
+
+.upload-button {
+    display: inline-block;
+    background: #26344d;
+    border: 1px solid #475569;
+}
+
+.upload-button:hover {
+    background: #334155;
+}
+
+#imageInput {
+    display: none;
+}
+
+#imagePreview {
+    display: none;
+    margin: 15px 0;
+    text-align: left;
+}
+
+#previewImage {
+    max-width: 180px;
+    max-height: 180px;
+    object-fit: contain;
+    border-radius: 10px;
+    border: 1px solid #475569;
+    display: block;
+    margin-bottom: 8px;
+}
+
+#removeImage {
+    background: #991b1b;
+    padding: 7px 12px;
+    font-size: 12px;
+}
+
+#result {
+    display: none;
+    margin-top: 30px;
+    background: #121c2e;
+    border: 1px solid #334155;
+    padding: 25px;
+    border-radius: 15px;
+    text-align: left;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#result a {
+    color: #a78bfa;
+    display: block;
+}
+
+footer {
+    color: #64748b;
+    text-align: center;
+    margin: 30px 10px;
+    font-size: 12px;
+}
+
+@media(max-width: 600px) {
+    main {
+        margin-top: 65px;
+    }
+
+    h1 {
+        font-size: 35px;
+    }
+
+    header {
+        padding: 20px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo">✦ POPULARITY</div>
+    <div class="status">● Ready</div>
+</header>
+
+<main>
+
+    <div class="icon">✦</div>
+
+    <h1>Think smarter.<br><span>Discover more.</span></h1>
+
+    <p class="description">
+        Your personal AI research assistant.
+        Ask questions, analyze images and discover information
+        from across the internet.
+    </p>
+
+    <div class="input-box">
+
+        <textarea id="question"
+        placeholder="Ask anything or paste your text here..."></textarea>
+
+        <div id="imagePreview">
+            <img id="previewImage" alt="Selected image preview">
+            <button type="button" id="removeImage" onclick="removeSelectedImage()">
+                Remove image ✕
+            </button>
+        </div>
+
+        <input
+            type="file"
+            id="imageInput"
+            accept="image/png,image/jpeg,image/webp"
+            onchange="handleImage(event)"
+        >
+
+        <div class="controls">
+            <label for="imageInput" class="upload-button">
+                + Upload Image
+            </label>
+
+            <small>✦ AI Research Assistant</small>
+
+            <button id="sendButton" onclick="askQuestion()">
+                Analyze ↑
+            </button>
+        </div>
+
+    </div>
+
+    <div id="result"></div>
+
+</main>
+
+<footer>
+    POPULARITY © 2026 | Your Intelligent Research Partner
+</footer>
+
+<script>
+let selectedImage = null;
+
+function handleImage(event) {
+    const file = event.target.files[0];
+
+    if (!file) return;
+
+    const allowedTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+        alert("Please upload a JPG, PNG or WEBP image.");
+        event.target.value = "";
+        return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+        alert("Image must be smaller than 5 MB.");
+        event.target.value = "";
+        return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = function(e) {
+        selectedImage = e.target.result;
+
+        document.getElementById("previewImage").src = selectedImage;
+        document.getElementById("imagePreview").style.display = "block";
+    };
+
+    reader.readAsDataURL(file);
+}
+
+function removeSelectedImage() {
+    selectedImage = null;
+
+    document.getElementById("imageInput").value = "";
+    document.getElementById("previewImage").src = "";
+    document.getElementById("imagePreview").style.display = "none";
+}
+
+async function askQuestion() {
+    const question = document.getElementById("question").value.trim();
+
+    if (!question && !selectedImage) {
+        alert("Please enter a question or upload an image!");
+        return;
+    }
+
+    const result = document.getElementById("result");
+    const sendButton = document.getElementById("sendButton");
+
+    result.style.display = "block";
+    result.textContent = "POPULARITY is analyzing your request...";
+
+    sendButton.disabled = true;
+    sendButton.textContent = "Analyzing...";
+
+    try {
+        const response = await fetch("/api/ask", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                question: question,
+                image: selectedImage
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Analysis failed.");
+        }
+
+        result.textContent = data.answer;
+
+        if (data.sources && data.sources.length) {
+            const heading = document.createElement("h3");
+            heading.textContent = "\nSources & References";
+            result.appendChild(heading);
+
+            data.sources.forEach(source => {
+                const link = document.createElement("a");
+
+                link.href = source.url;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = source.title;
+
+                result.appendChild(link);
+            });
+        }
+
+    } catch (error) {
+        result.textContent = "Error: " + error.message;
+    } finally {
+        sendButton.disabled = false;
+        sendButton.textContent = "Analyze ↑";
+    }
+}
+</script>
+
+</body>
+</html>
