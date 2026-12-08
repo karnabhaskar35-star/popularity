@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>POPULARITY | AI Assistant</title>
 
-<!-- MathJax configuration -->
+<!-- MathJax: render mathematical equations -->
 <script>
 window.MathJax = {
     tex: {
@@ -18,14 +18,9 @@ window.MathJax = {
             'script', 'noscript', 'style',
             'textarea', 'pre', 'code'
         ]
-    },
-    startup: {
-        typeset: false
     }
 };
 </script>
-
-<!-- Load MathJax -->
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
 
 <style>
@@ -130,7 +125,7 @@ button, .upload-button {
     background: #7c3aed;
     border: none;
     color: white;
-    padding: 13px 22px;
+    padding: 13px 18px;
     border-radius: 9px;
     cursor: pointer;
     font-weight: bold;
@@ -156,14 +151,26 @@ button:disabled {
     background: #334155;
 }
 
+#recordButton {
+    background: #26344d;
+    border: 1px solid #475569;
+}
+
+#recordButton.recording {
+    background: #991b1b;
+    border-color: #ef4444;
+}
+
 #imageInput {
     display: none;
 }
 
-#imagePreview {
+#imagePreview, #audioPreview {
     display: none;
     margin: 15px 0;
     text-align: left;
+    color: #cbd5e1;
+    font-size: 13px;
 }
 
 #previewImage {
@@ -176,10 +183,25 @@ button:disabled {
     margin-bottom: 8px;
 }
 
-#removeImage {
+#audioPreview audio {
+    width: 100%;
+    max-width: 400px;
+    display: block;
+    margin: 10px 0;
+}
+
+#removeImage, #removeAudio {
     background: #991b1b;
     padding: 7px 12px;
     font-size: 12px;
+}
+
+#recordingStatus {
+    display: none;
+    color: #fca5a5;
+    margin: 12px 0;
+    text-align: left;
+    font-size: 13px;
 }
 
 #result {
@@ -190,47 +212,21 @@ button:disabled {
     padding: 25px;
     border-radius: 15px;
     text-align: left;
-    line-height: 1.9;
+    line-height: 1.8;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    overflow-x: auto;
 }
 
 #result a {
     color: #a78bfa;
     display: block;
-    margin-top: 8px;
-    overflow-wrap: anywhere;
 }
 
-#result h3 {
-    margin-top: 22px;
-    margin-bottom: 10px;
-    color: #c4b5fd;
-}
-
-#result .answer-text {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-/* Mathematical equation styling */
 #result mjx-container {
-    color: #ffffff !important;
-    max-width: 100%;
+    color: white !important;
     overflow-x: auto;
     overflow-y: hidden;
-}
-
-#result mjx-container[display="true"] {
-    margin: 18px 0 !important;
-    padding: 8px 0;
-}
-
-#result .sources-heading {
-    margin-top: 25px;
-    padding-top: 15px;
-    border-top: 1px solid #334155;
+    max-width: 100%;
 }
 
 footer {
@@ -253,8 +249,14 @@ footer {
         padding: 20px;
     }
 
-    #result {
-        padding: 18px;
+    .controls {
+        justify-content: center;
+    }
+
+    .controls small {
+        width: 100%;
+        text-align: center;
+        order: 3;
     }
 }
 </style>
@@ -275,8 +277,8 @@ footer {
 
     <p class="description">
         Your personal AI research assistant.
-        Ask questions, analyze images and discover information
-        from across the internet.
+        Ask questions, analyze images, speak naturally
+        and discover information from across the internet.
     </p>
 
     <div class="input-box">
@@ -284,11 +286,27 @@ footer {
         <textarea id="question"
         placeholder="Ask anything or paste your text here..."></textarea>
 
+        <!-- Image preview -->
         <div id="imagePreview">
             <img id="previewImage" alt="Selected image preview">
-            <button type="button" id="removeImage" onclick="removeSelectedImage()">
+            <button type="button" id="removeImage"
+                onclick="removeSelectedImage()">
                 Remove image ✕
             </button>
+        </div>
+
+        <!-- Audio preview -->
+        <div id="audioPreview">
+            <span>🎤 Voice recording ready</span>
+            <audio id="audioPlayer" controls></audio>
+            <button type="button" id="removeAudio"
+                onclick="removeRecordedAudio()">
+                Remove audio ✕
+            </button>
+        </div>
+
+        <div id="recordingStatus">
+            ● Recording... Click "Stop Recording" when finished.
         </div>
 
         <input
@@ -299,17 +317,23 @@ footer {
         >
 
         <div class="controls">
+
             <label for="imageInput" class="upload-button">
                 + Upload Image
             </label>
+
+            <button type="button" id="recordButton"
+                onclick="toggleRecording()">
+                🎤 Record Voice
+            </button>
 
             <small>✦ AI Research Assistant</small>
 
             <button id="sendButton" onclick="askQuestion()">
                 Analyze ↑
             </button>
-        </div>
 
+        </div>
     </div>
 
     <div id="result"></div>
@@ -322,8 +346,12 @@ footer {
 
 <script>
 let selectedImage = null;
+let recordedAudio = null;
+let mediaRecorder = null;
+let audioChunks = [];
+let microphoneStream = null;
 
-// Handle image upload
+// IMAGE UPLOAD
 function handleImage(event) {
     const file = event.target.files[0];
 
@@ -359,7 +387,6 @@ function handleImage(event) {
     reader.readAsDataURL(file);
 }
 
-// Remove selected image
 function removeSelectedImage() {
     selectedImage = null;
 
@@ -368,83 +395,123 @@ function removeSelectedImage() {
     document.getElementById("imagePreview").style.display = "none";
 }
 
-// Render mathematical equations using MathJax
-async function renderMath(element) {
-    if (!window.MathJax || !MathJax.typesetPromise) {
-        console.warn("MathJax has not loaded yet.");
+// AUDIO RECORDING
+async function toggleRecording() {
+    const recordButton = document.getElementById("recordButton");
+
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+        return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("Your browser does not support microphone recording. Use HTTPS or localhost.");
+        return;
+    }
+
+    if (!window.MediaRecorder) {
+        alert("Audio recording is not supported by this browser.");
         return;
     }
 
     try {
-        await MathJax.startup.promise;
+        microphoneStream = await navigator.mediaDevices.getUserMedia({
+            audio: true
+        });
 
-        MathJax.typesetClear([element]);
+        let mimeType = "";
 
-        await MathJax.typesetPromise([element]);
+        if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
+            mimeType = "audio/webm;codecs=opus";
+        } else if (MediaRecorder.isTypeSupported("audio/webm")) {
+            mimeType = "audio/webm";
+        } else if (MediaRecorder.isTypeSupported("audio/ogg;codecs=opus")) {
+            mimeType = "audio/ogg;codecs=opus";
+        } else if (MediaRecorder.isTypeSupported("audio/mp4")) {
+            mimeType = "audio/mp4";
+        }
+
+        mediaRecorder = mimeType
+            ? new MediaRecorder(microphoneStream, { mimeType })
+            : new MediaRecorder(microphoneStream);
+
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = function(event) {
+            if (event.data && event.data.size > 0) {
+                audioChunks.push(event.data);
+            }
+        };
+
+        mediaRecorder.onstop = function() {
+            const audioBlob = new Blob(audioChunks, {
+                type: mediaRecorder.mimeType || "audio/webm"
+            });
+
+            microphoneStream.getTracks().forEach(track => track.stop());
+            microphoneStream = null;
+
+            recordButton.textContent = "🎤 Record Voice";
+            recordButton.classList.remove("recording");
+            document.getElementById("recordingStatus").style.display = "none";
+
+            if (audioBlob.size > 5 * 1024 * 1024) {
+                alert("Audio is too large. Please record a shorter message (maximum 5 MB).");
+                recordedAudio = null;
+                return;
+            }
+
+            if (audioBlob.size === 0) {
+                alert("No audio was recorded. Please try again.");
+                return;
+            }
+
+            const reader = new FileReader();
+
+            reader.onloadend = function() {
+                recordedAudio = reader.result;
+
+                document.getElementById("audioPlayer").src = recordedAudio;
+                document.getElementById("audioPreview").style.display = "block";
+            };
+
+            reader.readAsDataURL(audioBlob);
+        };
+
+        mediaRecorder.start();
+
+        recordButton.textContent = "■ Stop Recording";
+        recordButton.classList.add("recording");
+        document.getElementById("recordingStatus").style.display = "block";
 
     } catch (error) {
-        console.error("Math rendering error:", error);
+        console.error("Microphone error:", error);
+        alert("Could not access your microphone. Please allow microphone permission and try again.");
     }
 }
 
-// Display AI answer and sources
-async function displayAnswer(answer, sources, result) {
+function removeRecordedAudio() {
+    recordedAudio = null;
 
-    result.replaceChildren();
+    const player = document.getElementById("audioPlayer");
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
 
-    const answerText = document.createElement("div");
-    answerText.className = "answer-text";
-
-    // textContent prevents AI responses from being interpreted as HTML
-    answerText.textContent = answer;
-
-    result.appendChild(answerText);
-
-    if (sources && sources.length) {
-
-        const heading = document.createElement("h3");
-        heading.className = "sources-heading";
-        heading.textContent = "Sources & References";
-
-        result.appendChild(heading);
-
-        sources.forEach(source => {
-
-            if (!source.url) return;
-
-            try {
-                const url = new URL(source.url);
-
-                if (url.protocol !== "https:" && url.protocol !== "http:") {
-                    return;
-                }
-
-                const link = document.createElement("a");
-
-                link.href = url.href;
-                link.target = "_blank";
-                link.rel = "noopener noreferrer";
-                link.textContent = source.title || url.hostname;
-
-                result.appendChild(link);
-
-            } catch (error) {
-                console.warn("Invalid source URL:", source.url);
-            }
-        });
-    }
-
-    // Render equations after inserting the answer
-    await renderMath(result);
+    document.getElementById("audioPreview").style.display = "none";
 }
 
-// Ask POPULARITY
+// ASK POPULARITY
 async function askQuestion() {
-
     const question = document.getElementById("question").value.trim();
 
-    if (!question && !selectedImage) {
-        alert("Please enter a question or upload an image!");
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+        alert("Please stop recording before sending.");
+        return;
+    }
+
+    if (!question && !selectedImage && !recordedAudio) {
+        alert("Please type a question, upload an image or record your voice!");
         return;
     }
 
@@ -452,71 +519,68 @@ async function askQuestion() {
     const sendButton = document.getElementById("sendButton");
 
     result.style.display = "block";
-
     result.textContent = "POPULARITY is analyzing your request...";
 
     sendButton.disabled = true;
     sendButton.textContent = "Analyzing...";
 
     try {
-
         const response = await fetch("/api/ask", {
             method: "POST",
-
             headers: {
                 "Content-Type": "application/json"
             },
-
             body: JSON.stringify({
-
-                // Allows image-only questions too
-                question: question || "Please carefully analyze this uploaded image and explain its contents.",
-
-                image: selectedImage
+                question: question,
+                image: selectedImage,
+                audio: recordedAudio
             })
         });
 
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(
-                data.details || data.error || "Analysis failed."
-            );
+            throw new Error(data.error || "Analysis failed.");
         }
 
-        if (!data.answer) {
-            throw new Error("POPULARITY returned an empty answer.");
+        result.textContent = data.answer;
+
+        // Render mathematical equations
+        if (window.MathJax && window.MathJax.typesetPromise) {
+            await window.MathJax.typesetPromise([result]);
         }
 
-        await displayAnswer(
-            data.answer,
-            data.sources || [],
-            result
-        );
+        if (data.sources && data.sources.length) {
+            const heading = document.createElement("h3");
+            heading.textContent = "\nSources & References";
+            result.appendChild(heading);
+
+            data.sources.forEach(source => {
+                const link = document.createElement("a");
+
+                link.href = source.url;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = source.title;
+
+                result.appendChild(link);
+            });
+        }
 
     } catch (error) {
-
-        result.replaceChildren();
-
-        const errorMessage = document.createElement("div");
-        errorMessage.textContent = "Error: " + error.message;
-
-        result.appendChild(errorMessage);
-
+        result.textContent = "Error: " + error.message;
     } finally {
-
         sendButton.disabled = false;
         sendButton.textContent = "Analyze ↑";
     }
 }
 
-// Ctrl + Enter sends the question
+// Press Enter to submit; Shift+Enter creates a new line
 document.getElementById("question").addEventListener("keydown", function(event) {
-
-    if (event.ctrlKey && event.key === "Enter") {
+    if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
         askQuestion();
     }
-
 });
 </script>
 
