@@ -18,11 +18,18 @@ app.use(express.static(path.join(__dirname, "public")));
 app.get("/api/health", (req, res) => {
     res.json({
         status: "online",
-        message: "POPULARITY AI SERVER IS RUNNING"
+        message: "POPULARITY AI SERVER IS RUNNING",
+        imageGeneration: Boolean(
+            process.env.CLOUDFLARE_ACCOUNT_ID &&
+            process.env.CLOUDFLARE_API_TOKEN
+        )
     });
 });
 
-// AI question endpoint
+// ========================================
+// GEMINI AI QUESTION ENDPOINT
+// ========================================
+
 app.post("/api/ask", async (req, res) => {
     try {
         const question = typeof req.body?.question === "string"
@@ -45,7 +52,7 @@ app.post("/api/ask", async (req, res) => {
             });
         }
 
-        // Get API key
+        // Gemini API key
         const apiKey = process.env.GEMINI_API_KEY?.trim();
 
         if (!apiKey) {
@@ -54,12 +61,12 @@ app.post("/api/ask", async (req, res) => {
             });
         }
 
-        // Get model
+        // Gemini model
         const model = (
             process.env.GEMINI_MODEL || "gemini-3.8-flash"
         ).trim();
 
-        // Prepare Gemini instructions
+        // Gemini instructions
         const parts = [{
             text: `
 You are POPULARITY, an intelligent AI assistant and research assistant.
@@ -133,7 +140,10 @@ ${question || "No written question was provided. Please understand and respond t
             const mimeType = match[1];
             const base64Data = match[2];
 
-            const imageSize = Buffer.from(base64Data, "base64").length;
+            const imageSize = Buffer.from(
+                base64Data,
+                "base64"
+            ).length;
 
             if (imageSize > 5 * 1024 * 1024) {
                 return res.status(413).json({
@@ -167,8 +177,9 @@ ${question || "No written question was provided. Please understand and respond t
                 });
             }
 
-            // Remove optional codec parameters from the MIME type
-            const mimeType = match[1].split(";")[0].toLowerCase();
+            const mimeType = match[1]
+                .split(";")[0]
+                .toLowerCase();
 
             const allowedAudioTypes = [
                 "audio/webm",
@@ -191,7 +202,11 @@ ${question || "No written question was provided. Please understand and respond t
             }
 
             const base64Data = match[2];
-            const audioSize = Buffer.from(base64Data, "base64").length;
+
+            const audioSize = Buffer.from(
+                base64Data,
+                "base64"
+            ).length;
 
             if (audioSize > 5 * 1024 * 1024) {
                 return res.status(413).json({
@@ -239,7 +254,6 @@ ${question || "No written question was provided. Please understand and respond t
 
         const data = await response.json();
 
-        // Handle Gemini errors
         if (!response.ok) {
             console.error("GEMINI STATUS:", response.status);
             console.error(
@@ -253,7 +267,6 @@ ${question || "No written question was provided. Please understand and respond t
             });
         }
 
-        // Extract answer
         const answer = data.candidates?.[0]?.content?.parts
             ?.map(part => part.text || "")
             .join("");
@@ -272,7 +285,7 @@ ${question || "No written question was provided. Please understand and respond t
         });
 
     } catch (error) {
-        console.error("Server error:", error);
+        console.error("Gemini server error:", error);
 
         return res.status(500).json({
             error: "Unable to process your request.",
@@ -281,7 +294,101 @@ ${question || "No written question was provided. Please understand and respond t
     }
 });
 
-// Handle oversized JSON requests
+// ========================================
+// CLOUDFLARE AI IMAGE GENERATION
+// ========================================
+
+app.post("/api/generate-image", async (req, res) => {
+    try {
+        const prompt = typeof req.body?.prompt === "string"
+            ? req.body.prompt.trim()
+            : "";
+
+        // Validate prompt
+        if (!prompt) {
+            return res.status(400).json({
+                error: "Please enter an image description."
+            });
+        }
+
+        if (prompt.length > 1800) {
+            return res.status(400).json({
+                error: "Image description is too long. Maximum 1800 characters."
+            });
+        }
+
+        // Cloudflare credentials
+        const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+        const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+
+        if (!accountId || !apiToken) {
+            return res.status(500).json({
+                error: "Cloudflare image generation is not configured. Please add your Cloudflare credentials to Render."
+            });
+        }
+
+        console.log("POPULARITY is generating an AI image...");
+
+        // Call Cloudflare FLUX.1 Schnell
+        const response = await fetch(
+            `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
+            {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${apiToken}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    prompt: prompt,
+                    steps: 4
+                })
+            }
+        );
+
+        // Read Cloudflare response
+        const data = await response.json();
+
+        // Handle Cloudflare errors
+        if (!response.ok || !data.success || !data.result?.image) {
+            console.error(
+                "CLOUDFLARE STATUS:",
+                response.status
+            );
+
+            console.error(
+                "CLOUDFLARE ERROR:",
+                JSON.stringify(data, null, 2)
+            );
+
+            return res.status(502).json({
+                error: "AI image generation failed.",
+                details: data.errors?.[0]?.message ||
+                    "Please try again later."
+            });
+        }
+
+        // Return generated image
+        console.log("POPULARITY generated an image successfully!");
+
+        return res.json({
+            success: true,
+            image: `data:image/jpeg;base64,${data.result.image}`
+        });
+
+    } catch (error) {
+        console.error("Image generation server error:", error);
+
+        return res.status(500).json({
+            error: "Unable to generate the image.",
+            details: error.message
+        });
+    }
+});
+
+// ========================================
+// HANDLE OVERSIZED REQUESTS
+// ========================================
+
 app.use((err, req, res, next) => {
     if (err.type === "entity.too.large") {
         return res.status(413).json({
@@ -289,19 +396,36 @@ app.use((err, req, res, next) => {
         });
     }
 
-    next(err);
+    console.error("Express error:", err);
+
+    return res.status(500).json({
+        error: "An unexpected server error occurred."
+    });
 });
 
-// Start server
+// ========================================
+// START SERVER
+// ========================================
+
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, "0.0.0.0", () => {
     console.log("--------------------------------");
     console.log("POPULARITY AI SERVER IS RUNNING");
     console.log("Port:", PORT);
+
     console.log(
-        "API key configured:",
+        "Gemini configured:",
         Boolean(process.env.GEMINI_API_KEY)
     );
+
+    console.log(
+        "Cloudflare configured:",
+        Boolean(
+            process.env.CLOUDFLARE_ACCOUNT_ID &&
+            process.env.CLOUDFLARE_API_TOKEN
+        )
+    );
+
     console.log("--------------------------------");
 });
