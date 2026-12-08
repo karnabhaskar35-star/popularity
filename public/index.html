@@ -1,11 +1,32 @@
 
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>POPULARITY | AI Assistant</title>
+
+<!-- MathJax configuration -->
+<script>
+window.MathJax = {
+    tex: {
+        inlineMath: [['\\(', '\\)']],
+        displayMath: [['\\[', '\\]']]
+    },
+    options: {
+        skipHtmlTags: [
+            'script', 'noscript', 'style',
+            'textarea', 'pre', 'code'
+        ]
+    },
+    startup: {
+        typeset: false
+    }
+};
+</script>
+
+<!-- Load MathJax -->
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
 
 <style>
 * {
@@ -86,6 +107,7 @@ textarea {
     outline: none;
     resize: vertical;
     font-size: 15px;
+    font-family: Arial, sans-serif;
 }
 
 textarea::placeholder {
@@ -117,6 +139,11 @@ button, .upload-button {
 
 button:hover, .upload-button:hover {
     background: #6d28d9;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .upload-button {
@@ -163,14 +190,47 @@ button:hover, .upload-button:hover {
     padding: 25px;
     border-radius: 15px;
     text-align: left;
-    line-height: 1.8;
+    line-height: 1.9;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    overflow-x: auto;
 }
 
 #result a {
     color: #a78bfa;
     display: block;
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+}
+
+#result h3 {
+    margin-top: 22px;
+    margin-bottom: 10px;
+    color: #c4b5fd;
+}
+
+#result .answer-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Mathematical equation styling */
+#result mjx-container {
+    color: #ffffff !important;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+#result mjx-container[display="true"] {
+    margin: 18px 0 !important;
+    padding: 8px 0;
+}
+
+#result .sources-heading {
+    margin-top: 25px;
+    padding-top: 15px;
+    border-top: 1px solid #334155;
 }
 
 footer {
@@ -191,6 +251,10 @@ footer {
 
     header {
         padding: 20px;
+    }
+
+    #result {
+        padding: 18px;
     }
 }
 </style>
@@ -259,6 +323,7 @@ footer {
 <script>
 let selectedImage = null;
 
+// Handle image upload
 function handleImage(event) {
     const file = event.target.files[0];
 
@@ -294,6 +359,7 @@ function handleImage(event) {
     reader.readAsDataURL(file);
 }
 
+// Remove selected image
 function removeSelectedImage() {
     selectedImage = null;
 
@@ -302,7 +368,79 @@ function removeSelectedImage() {
     document.getElementById("imagePreview").style.display = "none";
 }
 
+// Render mathematical equations using MathJax
+async function renderMath(element) {
+    if (!window.MathJax || !MathJax.typesetPromise) {
+        console.warn("MathJax has not loaded yet.");
+        return;
+    }
+
+    try {
+        await MathJax.startup.promise;
+
+        MathJax.typesetClear([element]);
+
+        await MathJax.typesetPromise([element]);
+
+    } catch (error) {
+        console.error("Math rendering error:", error);
+    }
+}
+
+// Display AI answer and sources
+async function displayAnswer(answer, sources, result) {
+
+    result.replaceChildren();
+
+    const answerText = document.createElement("div");
+    answerText.className = "answer-text";
+
+    // textContent prevents AI responses from being interpreted as HTML
+    answerText.textContent = answer;
+
+    result.appendChild(answerText);
+
+    if (sources && sources.length) {
+
+        const heading = document.createElement("h3");
+        heading.className = "sources-heading";
+        heading.textContent = "Sources & References";
+
+        result.appendChild(heading);
+
+        sources.forEach(source => {
+
+            if (!source.url) return;
+
+            try {
+                const url = new URL(source.url);
+
+                if (url.protocol !== "https:" && url.protocol !== "http:") {
+                    return;
+                }
+
+                const link = document.createElement("a");
+
+                link.href = url.href;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = source.title || url.hostname;
+
+                result.appendChild(link);
+
+            } catch (error) {
+                console.warn("Invalid source URL:", source.url);
+            }
+        });
+    }
+
+    // Render equations after inserting the answer
+    await renderMath(result);
+}
+
+// Ask POPULARITY
 async function askQuestion() {
+
     const question = document.getElementById("question").value.trim();
 
     if (!question && !selectedImage) {
@@ -314,19 +452,26 @@ async function askQuestion() {
     const sendButton = document.getElementById("sendButton");
 
     result.style.display = "block";
+
     result.textContent = "POPULARITY is analyzing your request...";
 
     sendButton.disabled = true;
     sendButton.textContent = "Analyzing...";
 
     try {
+
         const response = await fetch("/api/ask", {
             method: "POST",
+
             headers: {
                 "Content-Type": "application/json"
             },
+
             body: JSON.stringify({
-                question: question,
+
+                // Allows image-only questions too
+                question: question || "Please carefully analyze this uploaded image and explain its contents.",
+
                 image: selectedImage
             })
         });
@@ -334,35 +479,45 @@ async function askQuestion() {
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(data.error || "Analysis failed.");
+            throw new Error(
+                data.details || data.error || "Analysis failed."
+            );
         }
 
-        result.textContent = data.answer;
-
-        if (data.sources && data.sources.length) {
-            const heading = document.createElement("h3");
-            heading.textContent = "\nSources & References";
-            result.appendChild(heading);
-
-            data.sources.forEach(source => {
-                const link = document.createElement("a");
-
-                link.href = source.url;
-                link.target = "_blank";
-                link.rel = "noopener noreferrer";
-                link.textContent = source.title;
-
-                result.appendChild(link);
-            });
+        if (!data.answer) {
+            throw new Error("POPULARITY returned an empty answer.");
         }
+
+        await displayAnswer(
+            data.answer,
+            data.sources || [],
+            result
+        );
 
     } catch (error) {
-        result.textContent = "Error: " + error.message;
+
+        result.replaceChildren();
+
+        const errorMessage = document.createElement("div");
+        errorMessage.textContent = "Error: " + error.message;
+
+        result.appendChild(errorMessage);
+
     } finally {
+
         sendButton.disabled = false;
         sendButton.textContent = "Analyze ↑";
     }
 }
+
+// Ctrl + Enter sends the question
+document.getElementById("question").addEventListener("keydown", function(event) {
+
+    if (event.ctrlKey && event.key === "Enter") {
+        askQuestion();
+    }
+
+});
 </script>
 
 </body>
