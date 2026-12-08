@@ -1,11 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>POPULARITY | AI Assistant</title>
-<link rel="icon" type="image/png" href="/logo.png">
 
 <!-- MathJax: render mathematical equations -->
 <script>
@@ -39,9 +37,8 @@ body {
 }
 
 header {
-    height: 96px;
-    padding: 0 7%;
-    background: #000;
+    height: 75px;
+    padding: 20px 7%;
     border-bottom: 1px solid #243047;
     display: flex;
     justify-content: space-between;
@@ -49,18 +46,10 @@ header {
 }
 
 .logo {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    height: 100%;
-}
-
-.logo img {
-    display: block;
-    width: 144px;
-    height: 94px;
-    object-fit: contain;
-    flex: 0 0 auto;
+    font-size: 22px;
+    font-weight: bold;
+    color: #a78bfa;
+    letter-spacing: 2px;
 }
 
 .status {
@@ -246,72 +235,6 @@ footer {
     font-size: 12px;
 }
 
-
-/* AI image generation */
-.image-generator {
-    margin-top: 28px;
-    padding: 22px;
-    background: #121c2e;
-    border: 1px solid #334155;
-    border-radius: 15px;
-    text-align: left;
-}
-.image-generator h2 {
-    color: #c0c0c0;
-    font-size: 21px;
-    margin-bottom: 8px;
-}
-.image-generator p {
-    color: #94a3b8;
-    font-size: 13px;
-    line-height: 1.6;
-    margin-bottom: 14px;
-}
-#imagePrompt {
-    display: block;
-    width: 100%;
-    min-height: 90px;
-    padding: 12px;
-    margin-bottom: 12px;
-    color: white;
-    background: #080d19;
-    border: 1px solid #475569;
-    border-radius: 9px;
-    resize: vertical;
-    font: inherit;
-}
-#generateImageButton {
-    background: #475569;
-    border: 1px solid #94a3b8;
-}
-#generateImageButton:hover { background: #64748b; }
-#imageGenerationStatus {
-    min-height: 20px;
-    margin-top: 12px;
-    color: #cbd5e1;
-    font-size: 13px;
-}
-#generatedImageContainer {
-    display: none;
-    margin-top: 16px;
-}
-#generatedImage {
-    display: block;
-    width: 100%;
-    max-width: 600px;
-    max-height: 600px;
-    object-fit: contain;
-    border: 1px solid #475569;
-    border-radius: 10px;
-    background: #080d19;
-}
-#downloadGeneratedImage {
-    display: inline-block;
-    margin-top: 12px;
-    color: #e2e8f0;
-    text-decoration: underline;
-}
-
 @media(max-width: 600px) {
     main {
         margin-top: 65px;
@@ -322,13 +245,7 @@ footer {
     }
 
     header {
-        height: 82px;
-        padding: 0 16px;
-    }
-
-    .logo img {
-        width: 118px;
-        height: 80px;
+        padding: 20px;
     }
 
     .controls {
@@ -347,9 +264,7 @@ footer {
 <body>
 
 <header>
-    <div class="logo">
-        <img src="/logo.png" alt="POPULARITY">
-    </div>
+    <div class="logo">✦ POPULARITY</div>
     <div class="status">● Ready</div>
 </header>
 
@@ -421,24 +336,6 @@ footer {
     </div>
 
     <div id="result"></div>
-
-    <!-- AI image generation -->
-    <section class="image-generator" aria-labelledby="imageGeneratorHeading">
-        <h2 id="imageGeneratorHeading">Create an AI Image</h2>
-        <p>Describe the image you want POPULARITY to create.</p>
-        <textarea id="imagePrompt" maxlength="1800"
-            placeholder="Example: A futuristic silver robot standing in a neon-lit city..."
-            aria-label="Describe the image to generate"></textarea>
-        <button type="button" id="generateImageButton" onclick="generateImage()">
-            Generate Image ✦
-        </button>
-        <div id="imageGenerationStatus" role="status" aria-live="polite"></div>
-        <div id="generatedImageContainer">
-            <img id="generatedImage" alt="AI-generated image">
-            <a id="downloadGeneratedImage" download="popularity-generated-image.jpg">Download image ↓</a>
-        </div>
-    </section>
-
 
 </main>
 
@@ -674,62 +571,6 @@ async function askQuestion() {
     } finally {
         sendButton.disabled = false;
         sendButton.textContent = "Analyze ↑";
-    }
-}
-
-
-
-// AI IMAGE GENERATION
-async function generateImage() {
-    const promptInput = document.getElementById("imagePrompt");
-    const generateButton = document.getElementById("generateImageButton");
-    const status = document.getElementById("imageGenerationStatus");
-    const imageContainer = document.getElementById("generatedImageContainer");
-    const generatedImage = document.getElementById("generatedImage");
-    const downloadLink = document.getElementById("downloadGeneratedImage");
-    const prompt = promptInput.value.trim();
-
-    if (!prompt) {
-        alert("Please describe the image you want to generate.");
-        promptInput.focus();
-        return;
-    }
-
-    if (prompt.length > 1800) {
-        alert("Please keep your image description under 1800 characters.");
-        return;
-    }
-
-    generateButton.disabled = true;
-    generateButton.textContent = "Generating...";
-    status.textContent = "POPULARITY is creating your image. This may take a little while...";
-    imageContainer.style.display = "none";
-
-    try {
-        const response = await fetch("/api/generate-image", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ prompt: prompt })
-        });
-
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            throw new Error(data.error || data.message || "Image generation failed.");
-        }
-        if (!data.image) {
-            throw new Error(data.error || "The server did not return an image.");
-        }
-
-        generatedImage.src = data.image;
-        downloadLink.href = data.image;
-        imageContainer.style.display = "block";
-        status.textContent = "Your image is ready!";
-    } catch (error) {
-        console.error("Image generation error:", error);
-        status.textContent = "Error: " + error.message;
-    } finally {
-        generateButton.disabled = false;
-        generateButton.textContent = "Generate Image ✦";
     }
 }
 
